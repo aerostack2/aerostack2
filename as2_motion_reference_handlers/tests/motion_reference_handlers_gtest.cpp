@@ -33,6 +33,7 @@
  *              controller or the aerial platform, and for what every handler shares:
  *              frame checks, control mode negotiation and the per node bus.
  *  \authors    Rafael Pérez Seguí
+ *              Pedro Arias Pérez
  ********************************************************************************/
 
 #include <memory>

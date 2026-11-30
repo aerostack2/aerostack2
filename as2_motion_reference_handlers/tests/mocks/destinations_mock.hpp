@@ -33,6 +33,7 @@
  *              destinations of the references, the aerial platform and the motion
  *              controller, and the node the handlers publish from.
  *  \authors    Rafael Pérez Seguí
+ *              Pedro Arias Pérez
  ********************************************************************************/
 
 #ifndef AS2_MOTION_REFERENCE_HANDLERS__TESTS__MOCKS__DESTINATIONS_MOCK_HPP_
