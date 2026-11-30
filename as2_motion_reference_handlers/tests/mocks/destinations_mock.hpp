@@ -289,6 +289,7 @@ public:
     destinations = std::make_shared<DestinationsMock>(ns);
 
     rclcpp::NodeOptions options;
+    options.use_intra_process_comms(true);
     options.append_parameter_override("use_actuator_commands", use_actuator_commands);
     node = std::make_shared<as2::Node>("motion_reference_test_node", ns, options);
 
