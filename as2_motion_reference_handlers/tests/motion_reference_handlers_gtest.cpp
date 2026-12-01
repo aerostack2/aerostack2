@@ -210,10 +210,11 @@ TEST(MotionReferenceHandlersTest, EveryReferenceIsSentOnceTheModeIsSettled)
   EXPECT_TRUE(
     waitFor(
       [&destinations]() {
-        return destinations.reference_pose_commands_ > 0 &&
-        destinations.reference_twist_commands_ > 0 &&
-        destinations.reference_trajectory_commands_ > 0 &&
-        destinations.reference_thrust_commands_ > 0;
+        const bool pose_received = destinations.reference_pose_commands_ > 0;
+        const bool twist_received = destinations.reference_twist_commands_ > 0;
+        const bool trajectory_received = destinations.reference_trajectory_commands_ > 0;
+        const bool thrust_received = destinations.reference_thrust_commands_ > 0;
+        return pose_received && twist_received && trajectory_received && thrust_received;
       }));
 
   // The mode is negotiated once, and then kept while it does not change

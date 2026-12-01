@@ -65,8 +65,9 @@ TEST(ACROMotionTest, ThrustAndAngularRates)
   ASSERT_TRUE(
     waitFor(
       [&destinations]() {
-        return destinations.reference_thrust_commands_ > 0 &&
-        destinations.reference_twist_commands_ > 0;
+        const bool thrust_received = destinations.reference_thrust_commands_ > 0;
+        const bool twist_received = destinations.reference_twist_commands_ > 0;
+        return thrust_received && twist_received;
       }));
   EXPECT_EQ(destinations.requestedMode().control_mode, ControlMode::BODY_RATES);
   EXPECT_EQ(destinations.requestedMode().yaw_mode, ControlMode::NONE);

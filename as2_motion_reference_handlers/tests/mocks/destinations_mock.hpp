@@ -275,8 +275,9 @@ inline bool poseAndTwistReceived(DestinationsMock & destinations, const int coun
 {
   return waitFor(
     [&destinations, count]() {
-      return destinations.reference_pose_commands_ >= count &&
-      destinations.reference_twist_commands_ >= count;
+      const bool pose_received = destinations.reference_pose_commands_ >= count;
+      const bool twist_received = destinations.reference_twist_commands_ >= count;
+      return pose_received && twist_received;
     });
 }
 
