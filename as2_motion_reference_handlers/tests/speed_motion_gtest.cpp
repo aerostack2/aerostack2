@@ -49,15 +49,6 @@ using motionReferenceHandlers::SpeedMotion;
 namespace
 {
 
-bool poseAndTwistReceived(DestinationsMock & destinations)
-{
-  return waitFor(
-    [&destinations]() {
-      return destinations.reference_pose_commands_ > 0 &&
-      destinations.reference_twist_commands_ > 0;
-    });
-}
-
 geometry_msgs::msg::PoseStamped makePose(const std::string & frame_id)
 {
   geometry_msgs::msg::PoseStamped pose;

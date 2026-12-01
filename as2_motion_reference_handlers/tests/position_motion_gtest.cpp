@@ -49,15 +49,6 @@ using motionReferenceHandlers::PositionMotion;
 namespace
 {
 
-bool poseAndTwistReceived(DestinationsMock & destinations, const int count)
-{
-  return waitFor(
-    [&destinations, count]() {
-      return destinations.reference_pose_commands_ >= count &&
-      destinations.reference_twist_commands_ >= count;
-    });
-}
-
 geometry_msgs::msg::PoseStamped makePose(const std::string & frame_id)
 {
   geometry_msgs::msg::PoseStamped pose;
@@ -88,7 +79,7 @@ TEST(PositionMotionTest, YawAngleFromAnAngle)
       "earth", 1.0, 2.0, 3.0, 0.0, "earth", 0.5, 0.6, 0.7));
 
   auto & destinations = *bench.destinations;
-  ASSERT_TRUE(poseAndTwistReceived(destinations, 1));
+  ASSERT_TRUE(poseAndTwistReceived(destinations));
   EXPECT_EQ(destinations.requestedMode().control_mode, ControlMode::POSITION);
   EXPECT_EQ(destinations.requestedMode().yaw_mode, ControlMode::YAW_ANGLE);
   EXPECT_DOUBLE_EQ(destinations.pose_command_.pose.position.z, 3.0);
@@ -109,7 +100,7 @@ TEST(PositionMotionTest, YawAngleFromAQuaternion)
       "earth", 1.0, 2.0, 3.0, q, "earth", 0.5, 0.6, 0.7));
 
   auto & destinations = *bench.destinations;
-  ASSERT_TRUE(poseAndTwistReceived(destinations, 1));
+  ASSERT_TRUE(poseAndTwistReceived(destinations));
   EXPECT_DOUBLE_EQ(destinations.pose_command_.pose.orientation.z, 1.0);
   EXPECT_EQ(destinations.requestedMode().yaw_mode, ControlMode::YAW_ANGLE);
 }
@@ -120,7 +111,7 @@ TEST(PositionMotionTest, YawAngleFromMessages)
   PositionMotion handler(bench.node.get());
 
   EXPECT_TRUE(handler.sendPositionCommandWithYawAngle(makePose("earth"), makeTwist("earth")));
-  ASSERT_TRUE(poseAndTwistReceived(*bench.destinations, 1));
+  ASSERT_TRUE(poseAndTwistReceived(*bench.destinations));
   EXPECT_DOUBLE_EQ(bench.destinations->pose_command_.pose.position.y, 2.0);
 
   EXPECT_FALSE(handler.sendPositionCommandWithYawAngle(makePose(""), makeTwist("earth")));
@@ -138,7 +129,7 @@ TEST(PositionMotionTest, YawSpeedFromValues)
       "earth", 1.0, 2.0, 3.0, 0.3, "earth", 0.5, 0.6, 0.7));
 
   auto & destinations = *bench.destinations;
-  ASSERT_TRUE(poseAndTwistReceived(destinations, 1));
+  ASSERT_TRUE(poseAndTwistReceived(destinations));
   EXPECT_EQ(destinations.requestedMode().control_mode, ControlMode::POSITION);
   EXPECT_EQ(destinations.requestedMode().yaw_mode, ControlMode::YAW_SPEED);
   EXPECT_FLOAT_EQ(destinations.twist_command_.twist.angular.z, 0.3);
@@ -151,7 +142,7 @@ TEST(PositionMotionTest, YawSpeedFromMessages)
   PositionMotion handler(bench.node.get());
 
   EXPECT_TRUE(handler.sendPositionCommandWithYawSpeed(makePose("earth"), makeTwist("earth")));
-  ASSERT_TRUE(poseAndTwistReceived(*bench.destinations, 1));
+  ASSERT_TRUE(poseAndTwistReceived(*bench.destinations));
   EXPECT_EQ(bench.destinations->requestedMode().yaw_mode, ControlMode::YAW_SPEED);
 
   EXPECT_FALSE(handler.sendPositionCommandWithYawSpeed(makePose(""), makeTwist("earth")));

@@ -269,6 +269,18 @@ inline bool waitFor(const std::function<bool()> & condition, const int timeout_m
 }
 
 /**
+ * @brief Wait until the destinations receive a number of pose and twist references.
+ */
+inline bool poseAndTwistReceived(DestinationsMock & destinations, const int count = 1)
+{
+  return waitFor(
+    [&destinations, count]() {
+      return destinations.reference_pose_commands_ >= count &&
+      destinations.reference_twist_commands_ >= count;
+    });
+}
+
+/**
  * @brief Destinations mock and handler node, spun in a background thread for
  * the lifetime of the bench. Handlers must be destroyed before the bench, so
  * declare them after it.
