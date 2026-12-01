@@ -51,21 +51,6 @@ using motionReferenceHandlers::SpeedInAPlaneMotion;
 namespace
 {
 
-// The header also declares, without defining them, overloads taking the values by
-// reference, which make a plain call ambiguous. The pointers pick the defined ones.
-using SendWithValues = bool (SpeedInAPlaneMotion::*)(
-  const std::string &, float, float, const std::string &, float, float);
-using SendWithQuaternion = bool (SpeedInAPlaneMotion::*)(
-  const std::string &, float, float, const std::string &, float,
-  const geometry_msgs::msg::Quaternion &);
-
-const SendWithValues send_with_yaw_speed =
-  &SpeedInAPlaneMotion::sendSpeedInAPlaneCommandWithYawSpeed;
-const SendWithValues send_with_yaw_angle =
-  &SpeedInAPlaneMotion::sendSpeedInAPlaneCommandWithYawAngle;
-const SendWithQuaternion send_with_quaternion =
-  &SpeedInAPlaneMotion::sendSpeedInAPlaneCommandWithYawAngle;
-
 geometry_msgs::msg::PoseStamped makePose(const std::string & frame_id)
 {
   geometry_msgs::msg::PoseStamped pose;
@@ -89,7 +74,7 @@ TEST(SpeedInAPlaneMotionTest, YawSpeedFromValues)
   TestBench bench;
   SpeedInAPlaneMotion handler(bench.node.get());
 
-  EXPECT_TRUE((handler.*send_with_yaw_speed)("earth", 1.0f, 2.0f, "earth", 3.0f, 0.4f));
+  EXPECT_TRUE(handler.sendSpeedInAPlaneCommandWithYawSpeed("earth", 1.0, 2.0, "earth", 3.0, 0.4));
 
   auto & destinations = *bench.destinations;
   ASSERT_TRUE(poseAndTwistReceived(destinations));
@@ -118,7 +103,7 @@ TEST(SpeedInAPlaneMotionTest, YawAngleFromAnAngle)
   TestBench bench;
   SpeedInAPlaneMotion handler(bench.node.get());
 
-  EXPECT_TRUE((handler.*send_with_yaw_angle)("earth", 1.0f, 2.0f, "earth", 3.0f, 0.0f));
+  EXPECT_TRUE(handler.sendSpeedInAPlaneCommandWithYawAngle("earth", 1.0, 2.0, "earth", 3.0, 0.0));
 
   auto & destinations = *bench.destinations;
   ASSERT_TRUE(poseAndTwistReceived(destinations));
@@ -136,7 +121,7 @@ TEST(SpeedInAPlaneMotionTest, YawAngleFromAQuaternion)
   geometry_msgs::msg::Quaternion q;
   q.z = 1.0;
   q.w = 0.0;
-  EXPECT_TRUE((handler.*send_with_quaternion)("earth", 1.0f, 2.0f, "earth", 3.0f, q));
+  EXPECT_TRUE(handler.sendSpeedInAPlaneCommandWithYawAngle("earth", 1.0, 2.0, "earth", 3.0, q));
 
   ASSERT_TRUE(poseAndTwistReceived(*bench.destinations));
   EXPECT_DOUBLE_EQ(bench.destinations->pose_command_.pose.orientation.z, 1.0);
