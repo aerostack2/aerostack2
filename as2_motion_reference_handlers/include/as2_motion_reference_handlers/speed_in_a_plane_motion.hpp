@@ -61,13 +61,14 @@ class SpeedInAPlaneMotion : public as2::motionReferenceHandlers::BasicMotionRefe
 {
 public:
   /**
-     * @brief PositionMotion Constructor.
+     * @brief SpeedInAPlaneMotion Constructor.
      * @param node_ptr as2::Node pointer.
+     * @param ns Namespace of the motion reference handler.
      */
   explicit SpeedInAPlaneMotion(as2::Node * node_ptr, const std::string & ns = "");
 
   /**
-     * @brief PositionMotion Destructor.
+     * @brief SpeedInAPlaneMotion Destructor.
      */
   ~SpeedInAPlaneMotion() {}
 
@@ -79,7 +80,7 @@ public:
   bool ownSendCommand();
 
   /**
-     * @brief sendSpeedInAPlaneCommandWithYawAngle sends a speed in a plane command to the
+     * @brief sendSpeedInAPlaneCommandWithYawSpeed sends a speed in a plane command to the
      *     robot with a yaw speed.
      *     The speed plane command is sent in the frame id frame.
      *     The linear velocity is given in m/s.
@@ -88,7 +89,7 @@ public:
      * @param frame_id_speed frame id of the velocity command.
      * @param vx Linear velocity in the x axis.
      * @param vy Linear velocity in the y axis.
-     * @param frame_id_pose frame id of the height and yaw angle command.
+     * @param frame_id_pose frame id of the height command.
      * @param hz Height in the z axis.
      * @param yaw_speed Yaw speed in radians/s.
      * @return true if the command was sent successfully, false otherwise.
@@ -102,7 +103,7 @@ public:
     const float yaw_speed);
 
   /**
-     * @brief sendSpeedInAPlaneCommandWithYawAngle sends a speed in a plane command to the
+     * @brief sendSpeedInAPlaneCommandWithYawSpeed sends a speed in a plane command to the
      *     robot with a yaw speed.
      *     The speed plane command is sent in the frame id frame.
      *     The linear velocity is given in m/s.
