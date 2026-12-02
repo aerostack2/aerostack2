@@ -42,10 +42,9 @@ import subprocess
 import sys
 import time
 
-import yaml
-
 from as2_gazebo_assets.utils.launch_exception import InvalidSimulationConfigFile
-from as2_gazebo_assets.world import World, create_multiple_request
+from as2_gazebo_assets.world import create_multiple_request, World
+import yaml
 
 REQUEST_TYPE = 'gz.msgs.EntityFactory_V'
 RESPONSE_TYPE = 'gz.msgs.Boolean'
@@ -81,7 +80,7 @@ def validate_spawn_inputs(world: World, service_timeout: int) -> None:
     """Reject inputs that must never reach the gz service call."""
     if not _WORLD_NAME_RE.match(world.world_name):
         raise ValueError(
-            f"Invalid world name [{world.world_name}]: use letters, digits, "
+            f'Invalid world name [{world.world_name}]: use letters, digits, '
             "'_', '-' or '.'.")
     if not 0 < service_timeout <= MAX_SERVICE_TIMEOUT_MS:
         raise ValueError(

@@ -31,7 +31,7 @@ import unittest
 from as2_gazebo_assets.models.drone import Drone, OdometryDrift
 from as2_gazebo_assets.models.object import Object
 from as2_gazebo_assets.models.payload import Payload
-from as2_gazebo_assets.world import World, create_multiple_request, rpy_to_quaternion
+from as2_gazebo_assets.world import create_multiple_request, rpy_to_quaternion, World
 
 
 def get_world(name, drones=[], objects=[]):
