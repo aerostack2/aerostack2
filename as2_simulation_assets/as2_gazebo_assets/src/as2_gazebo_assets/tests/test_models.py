@@ -31,7 +31,7 @@ import unittest
 from as2_gazebo_assets.models.drone import Drone, OdometryDrift
 from as2_gazebo_assets.models.object import Object
 from as2_gazebo_assets.models.payload import Payload
-from as2_gazebo_assets.world import World
+from as2_gazebo_assets.world import create_multiple_request, rpy_to_quaternion, World
 
 
 def get_world(name, drones=[], objects=[]):
@@ -557,6 +557,64 @@ class Tester(unittest.TestCase):
         """Test that drift_start only accepts simulation or takeoff."""
         with self.assertRaises(ValueError):
             OdometryDrift(drift_start='landing')
+
+    def test_static_object_has_no_bridges(self):
+        """Test that a static object has nothing to bridge."""
+        # No joints, no object bridges and no tf broadcaster: object_bridges.py
+        # must not start a parameter_bridge for such an object.
+        obj = get_object(name='aruco0', model='aruco')
+        bridges, custom_bridges = obj.bridges('empty')
+        self.assertEqual(bridges, [])
+        self.assertEqual(custom_bridges, [])
+
+    def test_object_with_pose_bridge(self):
+        """Test that an object with a pose bridge keeps it."""
+        obj = get_object(name='gate_0', model='aruco_gate_1', object_bridges=['pose'])
+        bridges, custom_bridges = obj.bridges('empty')
+        self.assertEqual(len(bridges), 1)
+        self.assertEqual(bridges[0].gz_topic, '/model/gate_0/pose')
+        self.assertEqual(custom_bridges, [])
+
+    def test_rpy_to_quaternion(self):
+        """Test roll, pitch, yaw to quaternion conversion."""
+        import math
+        half = math.sqrt(2.0) / 2.0
+
+        def assert_quaternion(rpy, expected):
+            """Assert a quaternion matches the expected values."""
+            result = rpy_to_quaternion(rpy)
+            for got, want in zip(result, expected):
+                self.assertAlmostEqual(got, want)
+
+        assert_quaternion([0, 0, 0], (0.0, 0.0, 0.0, 1.0))
+        assert_quaternion([0, 0, math.pi / 2], (0.0, 0.0, half, half))
+        assert_quaternion([math.pi / 2, 0, 0], (half, 0.0, 0.0, half))
+        assert_quaternion([0, math.pi / 2, 0], (0.0, half, 0.0, half))
+        x, y, z, w = rpy_to_quaternion([0.3, -0.5, 1.57])
+        self.assertAlmostEqual(x * x + y * y + z * z + w * w, 1.0)
+
+    def test_create_multiple_request_without_objects(self):
+        """Test that a world without objects has an empty spawn request."""
+        world = get_world('empty')
+        self.assertEqual(create_multiple_request(world), '')
+
+    def test_create_multiple_request_many_objects(self):
+        """Test that many objects spawn with a single batch request."""
+        objects = [
+            get_object(name=f'aruco{i}', model='aruco', xyz=[float(i), -float(i), 0.0],
+                       rpy=[0.0, 0.0, 1.57] if i == 0 else [0.0, 0.0, 0.0])
+            for i in range(50)
+        ]
+        world = get_world('empty', objects=objects)
+        request = create_multiple_request(world)
+        self.assertEqual(request.count('data {'), 50)
+        self.assertIn('name: "aruco0"', request)
+        self.assertIn('name: "aruco49"', request)
+        self.assertIn('aruco/aruco.sdf"', request)
+        self.assertIn('allow_renaming: false', request)
+        self.assertIn('position { x: 0.0 y: 0.0 z: 0.0 }', request)
+        x, y, z, w = rpy_to_quaternion([0.0, 0.0, 1.57])
+        self.assertIn(f'orientation {{ x: {x!r} y: {y!r} z: {z!r} w: {w!r} }}', request)
 
 
 if __name__ == '__main__':
