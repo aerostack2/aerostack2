@@ -61,13 +61,14 @@ class SpeedInAPlaneMotion : public as2::motionReferenceHandlers::BasicMotionRefe
 {
 public:
   /**
-     * @brief PositionMotion Constructor.
+     * @brief SpeedInAPlaneMotion Constructor.
      * @param node_ptr as2::Node pointer.
+     * @param ns Namespace of the motion reference handler.
      */
   explicit SpeedInAPlaneMotion(as2::Node * node_ptr, const std::string & ns = "");
 
   /**
-     * @brief PositionMotion Destructor.
+     * @brief SpeedInAPlaneMotion Destructor.
      */
   ~SpeedInAPlaneMotion() {}
 
@@ -79,7 +80,7 @@ public:
   bool ownSendCommand();
 
   /**
-     * @brief sendSpeedInAPlaneCommandWithYawAngle sends a speed in a plane command to the
+     * @brief sendSpeedInAPlaneCommandWithYawSpeed sends a speed in a plane command to the
      *     robot with a yaw speed.
      *     The speed plane command is sent in the frame id frame.
      *     The linear velocity is given in m/s.
@@ -88,7 +89,7 @@ public:
      * @param frame_id_speed frame id of the velocity command.
      * @param vx Linear velocity in the x axis.
      * @param vy Linear velocity in the y axis.
-     * @param frame_id_pose frame id of the height and yaw angle command.
+     * @param frame_id_pose frame id of the height command.
      * @param hz Height in the z axis.
      * @param yaw_speed Yaw speed in radians/s.
      * @return true if the command was sent successfully, false otherwise.
@@ -102,7 +103,7 @@ public:
     const float yaw_speed);
 
   /**
-     * @brief sendSpeedInAPlaneCommandWithYawAngle sends a speed in a plane command to the
+     * @brief sendSpeedInAPlaneCommandWithYawSpeed sends a speed in a plane command to the
      *     robot with a yaw speed.
      *     The speed plane command is sent in the frame id frame.
      *     The linear velocity is given in m/s.
@@ -176,69 +177,6 @@ public:
   bool sendSpeedInAPlaneCommandWithYawAngle(
     const geometry_msgs::msg::PoseStamped & pose,
     const geometry_msgs::msg::TwistStamped & twist);
-
-  /**
-     * @brief sendSpeedInAPlaneCommandWithYawAngle sends a speed command to the
-     *       robot.
-     *       The speed command is sent in the input frame id.
-     *       The linear velocity is given in m/s.
-     * @param frame_id_speed frame id of the velocity command.
-     * @param vx Linear velocity in the x axis.
-     * @param vy Linear velocity in the y axis.
-     * @param hz Height in the z axis.
-     * @param frame_id_pose frame id of the yaw angle command.
-     * @param yaw_angle Yaw angle in radians.
-     * @return true if the command was sent successfully, false otherwise.
-     */
-  bool sendSpeedInAPlaneCommandWithYawAngle(
-    const std::string & frame_id_speed,
-    const float & vx,
-    const float & vy,
-    const std::string & frame_id_pose,
-    const float & hz,
-    const float & yaw_angle);
-  /**
-     * @brief sendSpeedInAPlaneCommandWithYawAngle sends a speed command to the
-     *      robot.
-     *      The speed command is sent in the input frame id.
-     *      The linear velocity is given in m/s.
-     * @param frame_id_speed frame id of the velocity command.
-     * @param vx Linear velocity in the x axis.
-     * @param vy Linear velocity in the y axis.
-     * @param hz Height in the z axis.
-     * @param frame_id_pose frame id of the yaw angle command.
-     * @param q Quaternion that represents the yaw angle.
-     * @return true if the command was sent successfully, false otherwise.
-     */
-  bool sendSpeedInAPlaneCommandWithYawAngle(
-    const std::string & frame_id_speed,
-    const float & vx,
-    const float & vy,
-    const std::string & frame_id_pose,
-    const float & hz,
-    const geometry_msgs::msg::Quaternion & q);
-
-  /**
-     * @brief sendSpeedInAPlaneCommandWithYawSpeed sends a speed command to the
-     *      robot.
-     *      The speed command is sent in the input frame id.
-     *      The linear velocity is given in m/s.
-     *      The yaw speed is given in rad/s.
-     * @param frame_id frame id of the velocity command.
-     * @param vx Linear velocity in the x axis.
-     * @param vy Linear velocity in the y axis.
-     * @param frame_id_pose frame id of the height command.
-     * @param hz Height in the z axis.
-     * @param yaw_speed Yaw speed in rad/s.
-     * @return true if the command was sent successfully, false otherwise.
-     */
-  bool sendSpeedInAPlaneCommandWithYawSpeed(
-    const std::string & frame_id,
-    const float & vx,
-    const float & vy,
-    const std::string & frame_id_pose,
-    const float & hz,
-    const float & yaw_speed);
 };
 
 }  // namespace motionReferenceHandlers
