@@ -68,14 +68,18 @@ def object_bridges(context: LaunchContext):
     for object_model in world.objects:
         object_model.use_sim_time = use_sim_time
         bridges, custom_bridges = object_model.bridges(world.world_name)
-        nodes.append(Node(
-            package='ros_gz_bridge',
-            executable='parameter_bridge',
-            namespace=object_model.model_name,
-            output='screen',
-            arguments=[bridge.argument() for bridge in bridges],
-            remappings=[bridge.remapping() for bridge in bridges]
-        ))
+        # Static objects have nothing to bridge (no joints, no object
+        # bridges, no tf broadcaster). Starting a parameter_bridge for
+        # them only adds a useless Gazebo client per object (#1049).
+        if bridges:
+            nodes.append(Node(
+                package='ros_gz_bridge',
+                executable='parameter_bridge',
+                namespace=object_model.model_name,
+                output='screen',
+                arguments=[bridge.argument() for bridge in bridges],
+                remappings=[bridge.remapping() for bridge in bridges]
+            ))
         nodes += custom_bridges
 
     return nodes

@@ -35,10 +35,11 @@ __license__ = 'BSD-3-Clause'
 __version__ = '0.1.0'
 
 import codecs
+import math
 import os
 from pathlib import Path
 import subprocess
-from typing import List, Union
+from typing import List, Tuple, Union
 
 
 from ament_index_python.packages import get_package_share_directory
@@ -204,6 +205,76 @@ def spawn_args(world: World, model: Union[Drone, Object]) -> List[str]:
         '-Y',
         str(model.rpy[2]),
     ]
+
+
+def rpy_to_quaternion(rpy: List[float]) -> Tuple[float, float, float, float]:
+    """
+    Convert roll, pitch, yaw angles to a quaternion (x, y, z, w).
+
+    Same convention as gz::math::Quaterniond::SetFromEuler, used by
+    gz::math::Pose3d and ros_gz_sim create to place a model in Gazebo.
+    """
+    roll, pitch, yaw = (float(angle) for angle in rpy)
+    half_roll = roll / 2.0
+    half_pitch = pitch / 2.0
+    half_yaw = yaw / 2.0
+    cos_roll = math.cos(half_roll)
+    sin_roll = math.sin(half_roll)
+    cos_pitch = math.cos(half_pitch)
+    sin_pitch = math.sin(half_pitch)
+    cos_yaw = math.cos(half_yaw)
+    sin_yaw = math.sin(half_yaw)
+    return (
+        sin_roll * cos_pitch * cos_yaw - cos_roll * sin_pitch * sin_yaw,
+        cos_roll * sin_pitch * cos_yaw + sin_roll * cos_pitch * sin_yaw,
+        cos_roll * cos_pitch * sin_yaw - sin_roll * sin_pitch * cos_yaw,
+        cos_roll * cos_pitch * cos_yaw + sin_roll * sin_pitch * sin_yaw,
+    )
+
+
+def _format_float(value: float) -> str:
+    """Format a float for a protobuf text format field, without -0.0."""
+    return repr(float(value) + 0.0)
+
+
+def _text_format_string(value: str) -> str:
+    """Escape a string for a protobuf text format field."""
+    return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace(
+        '\n', '\\n').replace('\r', '\\r').replace('\t', '\\t') + '"'
+
+
+def create_multiple_request(world: World) -> str:
+    """
+    Build a gz.msgs.EntityFactory_V request spawning every object at once.
+
+    The request is in protobuf text format, for Gazebo's
+    /world/<name>/create_multiple service. Each object is spawned from its
+    SDF file, at its configured pose, without renaming. Spawning all objects
+    in one request avoids starting a ros_gz_sim create process per object,
+    which floods Gazebo discovery and freezes the simulator when the config
+    holds many objects. An empty string is returned when the world has no
+    objects.
+    """
+    if not world.objects:
+        return ''
+    entries = []
+    for model in world.objects:
+        _, model_sdf = model.generate(world)
+        x, y, z, w = rpy_to_quaternion(model.rpy)
+        entries.append(
+            'data {\n'
+            f'  sdf_filename: {_text_format_string(model_sdf)}\n'
+            f'  name: {_text_format_string(model.model_name)}\n'
+            '  allow_renaming: false\n'
+            '  pose {\n'
+            f'    position {{ x: {_format_float(model.xyz[0])} '
+            f'y: {_format_float(model.xyz[1])} z: {_format_float(model.xyz[2])} }}\n'
+            f'    orientation {{ x: {_format_float(x)} y: {_format_float(y)} '
+            f'z: {_format_float(z)} w: {_format_float(w)} }}\n'
+            '  }\n'
+            '}'
+        )
+    return '\n'.join(entries) + '\n'
 
 
 def dummy_world() -> World:

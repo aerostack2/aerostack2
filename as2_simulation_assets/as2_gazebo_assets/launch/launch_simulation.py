@@ -105,11 +105,10 @@ def simulation(world_name: str, gui_config: str = '', headless: bool = False,
     return [gz_sim, monitor_sim_proc, sim_exit_event_handler]
 
 
-def spawn(world: World) -> List[Node]:
+def spawn(world: World, config_file: str) -> List:
     """Spawn models (drones and objects) of world."""
-    models = world.drones + world.objects
     launch_processes = []
-    for model in models:
+    for model in world.drones:
         # ros2 run ros_gz_sim create -world ARG -file FILE
         gazebo_spawn_entity = Node(
             package='ros_gz_sim',
@@ -118,6 +117,20 @@ def spawn(world: World) -> List[Node]:
             arguments=spawn_args(world, model)
         )
         launch_processes.append(gazebo_spawn_entity)
+
+    if world.objects:
+        # Spawn all objects with a single request to Gazebo's
+        # /world/<name>/create_multiple service instead of one
+        # ros_gz_sim create process per object. With many objects the
+        # per-object processes flood Gazebo discovery and freeze it (#1049).
+        spawn_objects_script = os.path.join(
+            get_package_share_directory('as2_gazebo_assets'), 'launch',
+            'spawn_objects.py')
+        launch_processes.append(ExecuteProcess(
+            cmd=['python3', spawn_objects_script, '--config', config_file],
+            name='spawn_objects',
+            output='screen',
+        ))
 
     return launch_processes
 
@@ -190,7 +203,7 @@ def launch_simulation(context: LaunchContext):
         world, 'world_path') else world.world_name
     launch_processes.extend(simulation(
         world_to_load, gui_config_file, headless, verbose, run_on_start))
-    launch_processes.extend(spawn(world))
+    launch_processes.extend(spawn(world, config_file))
     launch_processes.extend(world_bridges() + object_bridges())
     return launch_processes
 
