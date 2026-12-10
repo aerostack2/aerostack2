@@ -60,7 +60,8 @@
         orientation: 0.0    # Initial variance for roll, pitch, yaw orientation states.
         bias_acc: 1e-8      # Initial variance for accelerometer bias states (bax, bay, baz).
         bias_gyro: 1e-8     # Initial variance for gyroscope bias states (bwx, bwy, bwz).
-      platform_topic: "platform/info"  # Topic to subscribe for platform offboard status.
+      platform_topic: ""  # Platform status topic (e.g. "platform/info") for the pre-flight correction.
+                          # Empty assumes always offboard: no pre-flight correction.
       use_arm: false  # If true, use arm msg, if false, use offboard boolean for EKF reset logic.
       preflight_correction:  # Until the drone first goes offboard (or arms), every timer tick corrects
                              # the state towards this pose in the map frame. Defaults: the map origin.

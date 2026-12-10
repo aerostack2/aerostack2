@@ -196,15 +196,16 @@ state with the same timestamps as the external one, so the traces overlay exactl
 
 ### Pre-flight correction
 
-Before the drone first goes offboard (or arms, with `use_arm: true`) it is known to be
-sitting still. The plugin uses that: at every timer tick it corrects the filter towards
+With `platform_topic` set (for example `platform/info`), before the drone first goes offboard
+(or arms, with `use_arm: true`) it is known to be sitting still. The plugin uses that: at
+every timer tick it corrects the filter towards
 `preflight_correction`'s pose (the map origin by default) with its `variance` on every
 component (`1e-5` by default). This pins the state and lets the IMU biases converge while the
 drone waits on the ground.
 
 Once the drone has been offboard at least once, the correction is never applied again, even
-after landing. Setting `platform_topic: ""` assumes offboard is always true and disables
-the whole mechanism.
+after landing. With `platform_topic: ""` (the default) offboard is assumed from the start
+and the correction never runs.
 
 ### IMU model fallback
 
@@ -239,7 +240,7 @@ All parameters live under the `simple_ekf:` block. Defaults in
 | `max_imu_dt_ms` | double | `200.0` | Longest step between IMU stamps the filter predicts over, see [Clock corrections](#clock-corrections) |
 | `unobserved_variance` | double | `1e2` | Variance standing in for a component no source measures. A conditioning constant, not a tuning knob: warns above 1e4 |
 | `gravity` | double | `9.81` | Gravitational acceleration, m/s² |
-| `platform_topic` | string | `platform/info` | Platform status for the pre-flight correction. Empty assumes always offboard |
+| `platform_topic` | string | `""` | Platform status (`as2_msgs/msg/PlatformInfo`, for example `platform/info`) for the pre-flight correction. Empty assumes always offboard |
 | `use_arm` | bool | `false` | Gate on `armed` instead of `offboard` |
 | `preflight_correction.variance` | double | `1e-5` | Variance of every component of the pre-flight correction. Lower pulls harder |
 | `preflight_correction.position.{x,y,z}` | double | `0.0` | Where the pre-flight correction holds the drone, in `map`, metres |
@@ -454,7 +455,7 @@ simple_ekf:
 | Position drifts steadily with a velocity source | Velocity corrects velocity, and position is its integral: any error accrued while the source was unavailable is permanent. Check that the source covers the whole flight, take-off included |
 | A gated source is never fused again | Its state has drifted past the gate. Lower `innovation_gate_timeout`, or widen the gate |
 | Filter follows a noisy source too closely | Raise that source's covariance |
-| Position drifts while stationary | Check IMU noise parameters, and confirm the pre-flight correction is running (`platform_topic` reachable) |
+| Position drifts while stationary | Check IMU noise parameters, and confirm the pre-flight correction is running (`platform_topic` set and reachable) |
 | A delayed source seems to have no effect | Compare its latency against `max_update_latency_ms` |
 
 Enable `internal_ekf_debug_topics` and plot it against `self_localization/pose` to
