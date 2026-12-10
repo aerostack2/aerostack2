@@ -110,7 +110,9 @@ public:
   /**
    * @brief Set earth->map from the first pose a source reports.
    *
-   * A pose in the earth frame is used as it is. A pose in the map frame is the vehicle's,
+   * A pose in the earth frame gives the map its position and heading: with
+   * Config::fix_map_attitude its roll and pitch are dropped, as the filter's gravity is along
+   * the map's z; without it, it is used as it is. A pose in the map frame is the vehicle's,
    * so earth->map is its inverse, and the state starts from it so that the first correction
    * is not a jump. Any other frame sets nothing.
    *
@@ -124,6 +126,17 @@ public:
    * Once true, the pre-flight correction never runs again, even after landing.
    */
   void setOffboard(bool offboard);
+
+  /**
+   * @brief The IMU noise the prediction assumes from now on, in place of the configuration's
+   *        (densities and random walks, as in Config): for samples of another origin, such as
+   *        ones modelled from the commands while the IMU is lost.
+   *
+   * A reset goes back to the configuration's.
+   */
+  void setImuNoise(
+    double accelerometer_noise_density, double gyroscope_noise_density,
+    double accelerometer_random_walk, double gyroscope_random_walk);
 
   /**
    * @brief Whether the drone has ever been offboard, which is when the pre-flight correction

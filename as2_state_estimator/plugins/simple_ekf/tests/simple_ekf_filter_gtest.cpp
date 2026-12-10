@@ -30,19 +30,22 @@
 * @file simple_ekf_filter_gtest.cpp
 *
 * Unit tests for simple_ekf_core::Filter, driven directly, without ROS: the pre-flight
-* correction, the repeated-position check and the guard against IMU stamp jumps, with their
-* defaults and configured values.
+* correction, the repeated-position check, the guard against IMU stamp jumps, with their
+* defaults and configured values, and the reset to a first map-frame pose.
 *
 * @authors Rodrigo Da Silva Gómez
 */
 
 #include <gtest/gtest.h>
 
+#include <Eigen/Dense>
+
 #include <cmath>
 
 #include <ekf/ekf_datatype.hpp>
 
 #include <simple_ekf_core/filter.hpp>
+#include <simple_ekf_core/measurement_utils.hpp>
 
 namespace simple_ekf_core
 {
@@ -145,7 +148,7 @@ TEST(FilterPreflightTest, PullsTheStateTowardsTheConfiguredPose)
   EXPECT_NEAR(filter.state().data[ekf::State::X], 1.0, 1e-3);
   EXPECT_NEAR(filter.state().data[ekf::State::Y], -2.0, 1e-3);
   EXPECT_NEAR(filter.state().data[ekf::State::Z], 0.5, 1e-3);
-  EXPECT_NEAR(filter.state().data[ekf::State::YAW], 0.5, 1e-3);
+  EXPECT_NEAR(filter.state().get_orientation()[2], 0.5, 1e-3);
 }
 
 TEST(FilterPreflightTest, ALowerVariancePullsHarder)
@@ -417,6 +420,75 @@ TEST(FilterImuStampTest, AfterAJumpALatePoseIsReplayedAgainstTheNewHistoryOnly)
     kStart + 10 * kTick);
 
   expectSameState(jumped, steady);
+}
+
+// ---------------------------------------------------------------------------
+// First pose in the map frame
+// ---------------------------------------------------------------------------
+
+// The state is reset to the first map-frame pose. The configured orientation variance is
+// about each map axis whatever that pose's orientation, a half turn of yaw included.
+TEST(FilterFirstPoseTest, AMapFramePoseKeepsTheConfiguredOrientationVariance)
+{
+  Config config;
+  config.initial_orientation_covariance = 0.04;
+  Filter filter(config);
+  Quaternion rotation;
+  rotation.setRPY(0.2, -0.4, M_PI);
+  ASSERT_TRUE(
+    filter.setEarthToMapFromFirstPose(
+      Rigid(rotation, Vector3(1.0, 2.0, 0.5)), SourceFrame::MAP));
+
+  const Eigen::Matrix3d covariance =
+    orientationCovariance(filter.state(), filter.stateCovariance());
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      EXPECT_NEAR(covariance(i, j), i == j ? 0.04 : 0.0, 1e-12) << i << ", " << j;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// First pose in the earth frame
+// ---------------------------------------------------------------------------
+
+// The filter's gravity is along the map's z: the first pose places the map and heads it, and
+// the drone's tilt, or the error of that one pose, stays out of earth->map.
+TEST(FilterFirstPoseTest, AnEarthFramePoseLeavesTheMapLevel)
+{
+  Filter filter{Config()};
+  Quaternion rotation;
+  rotation.setRPY(0.05, -0.03, 1.2);
+  ASSERT_TRUE(
+    filter.setEarthToMapFromFirstPose(
+      Rigid(rotation, Vector3(1.0, 2.0, 0.5)), SourceFrame::EARTH));
+
+  const Rigid & earth_to_map = filter.outputs().earth_to_map;
+  const std::array<double, 3> angles = toRollPitchYaw(earth_to_map.getRotation());
+  EXPECT_NEAR(angles[0], 0.0, 1e-12);
+  EXPECT_NEAR(angles[1], 0.0, 1e-12);
+  EXPECT_NEAR(angles[2], 1.2, 1e-12);
+  EXPECT_NEAR(earth_to_map.getOrigin().x(), 1.0, 1e-12);
+  EXPECT_NEAR(earth_to_map.getOrigin().y(), 2.0, 1e-12);
+  EXPECT_NEAR(earth_to_map.getOrigin().z(), 0.5, 1e-12);
+}
+
+TEST(FilterFirstPoseTest, WithoutFixMapAttitudeAnEarthFramePoseIsUsedAsItIs)
+{
+  Config config;
+  config.fix_map_attitude = false;
+  Filter filter(config);
+  Quaternion rotation;
+  rotation.setRPY(0.05, -0.03, 1.2);
+  ASSERT_TRUE(
+    filter.setEarthToMapFromFirstPose(
+      Rigid(rotation, Vector3(1.0, 2.0, 0.5)), SourceFrame::EARTH));
+
+  const std::array<double, 3> angles =
+    toRollPitchYaw(filter.outputs().earth_to_map.getRotation());
+  EXPECT_NEAR(angles[0], 0.05, 1e-12);
+  EXPECT_NEAR(angles[1], -0.03, 1e-12);
+  EXPECT_NEAR(angles[2], 1.2, 1e-12);
 }
 
 }  // namespace simple_ekf_core

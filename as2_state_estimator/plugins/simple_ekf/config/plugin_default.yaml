@@ -45,6 +45,7 @@
       earth_map_transform: # By default, the plugin will set the earth to map transform on the first received pose.
         static_tf: true  # Publish earth to map as tf_static (true) or dynamic tf (false).
         set_earth_map: false  # Manually set earth to map transform if true.
+        fix_map_attitude: true  # The first pose (in earth) gives the map only its position and yaw, level with gravity. False: its roll and pitch too.
         position:
           x: 0.0
           y: 0.0
@@ -59,7 +60,8 @@
         orientation: 0.0    # Initial variance for roll, pitch, yaw orientation states.
         bias_acc: 1e-8      # Initial variance for accelerometer bias states (bax, bay, baz).
         bias_gyro: 1e-8     # Initial variance for gyroscope bias states (bwx, bwy, bwz).
-      platform_topic: "platform/info"  # Topic to subscribe for platform offboard status.
+      platform_topic: ""  # Platform status topic (e.g. "platform/info") for the pre-flight correction.
+                          # Empty assumes always offboard: no pre-flight correction.
       use_arm: false  # If true, use arm msg, if false, use offboard boolean for EKF reset logic.
       preflight_correction:  # Until the drone first goes offboard (or arms), every timer tick corrects
                              # the state towards this pose in the map frame. Defaults: the map origin.
@@ -122,8 +124,8 @@
       #   rigid_body_name: "33"  # Name of the rigid body to track (must match mocap system config).
       #   set_earth_map: true  # Use this topic to set earth to map transform.
       #   use_message_covariance: false  # RigidBodies has no covariance — always uses fixed values.
-      #   position_covariance: [1e-4, 1e-4, 1e-4]  # Fixed covariance: x, y, z.
-      #   orientation_covariance: [1e-5, 1e-5, 1e-5]  # Fixed covariance: roll, pitch, yaw.
+      #   position_covariance: [1e-7, 1e-7, 1e-7]  # Fixed covariance: x, y, z.
+      #   orientation_covariance: [1e-6, 1e-6, 1e-6]  # Fixed covariance: roll, pitch, yaw.
       #   update_rate_hz: 15.0  # Optional: cap how often this topic feeds the EKF (Hz). 0 or omitted = no limit.
       #   is_odometry: false  # Optional: mocap is absolute, so the default (false) is correct here. Shown for clarity.
       #   reject_repeated_positions: true  # Optional: defaults to true for mocap. A tracked rigid body always jitters, so an

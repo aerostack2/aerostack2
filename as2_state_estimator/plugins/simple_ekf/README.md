@@ -37,13 +37,16 @@ normally the fastest of the two. Nothing is published until `earth -> map` is kn
 | --- | --- | --- |
 | 0-2 | `x, y, z` | Position in `map` |
 | 3-5 | `vx, vy, vz` | Velocity |
-| 6-8 | `roll, pitch, yaw` | Orientation, Euler angles |
-| 9-11 | `abx, aby, abz` | Accelerometer bias |
-| 12-14 | `wbx, wby, wbz` | Gyroscope bias |
+| 6-9 | `qw, qx, qy, qz` | Orientation, `base -> map` quaternion |
+| 10-12 | `abx, aby, abz` | Accelerometer bias |
+| 13-15 | `wbx, wby, wbz` | Gyroscope bias |
 
-> Attitude is parametrised as Euler angles, which is singular at pitch = ±90°. Fine for
-> normal flight, not for aggressive or near-vertical manoeuvres. A quaternion formulation
-> is future work.
+> Attitude is a quaternion, so it has no singularity: pitch = ±90° and beyond is handled
+> like any other attitude. The quaternion is renormalized after every step; the covariance
+> is not projected to match, so its component along the quaternion itself is meaningless.
+> A pose measurement's orientation is compared as the small rotation about the `map` axes
+> between the state's quaternion and the measured one, so its roll, pitch and yaw variances
+> are read as variances about `map` x, y and z.
 
 ### What a source can measure
 
@@ -193,15 +196,16 @@ state with the same timestamps as the external one, so the traces overlay exactl
 
 ### Pre-flight correction
 
-Before the drone first goes offboard (or arms, with `use_arm: true`) it is known to be
-sitting still. The plugin uses that: at every timer tick it corrects the filter towards
+With `platform_topic` set (for example `platform/info`), before the drone first goes offboard
+(or arms, with `use_arm: true`) it is known to be sitting still. The plugin uses that: at
+every timer tick it corrects the filter towards
 `preflight_correction`'s pose (the map origin by default) with its `variance` on every
 component (`1e-5` by default). This pins the state and lets the IMU biases converge while the
 drone waits on the ground.
 
 Once the drone has been offboard at least once, the correction is never applied again, even
-after landing. Setting `platform_topic: ""` assumes offboard is always true and disables
-the whole mechanism.
+after landing. With `platform_topic: ""` (the default) offboard is assumed from the start
+and the correction never runs.
 
 ### IMU model fallback
 
@@ -236,7 +240,7 @@ All parameters live under the `simple_ekf:` block. Defaults in
 | `max_imu_dt_ms` | double | `200.0` | Longest step between IMU stamps the filter predicts over, see [Clock corrections](#clock-corrections) |
 | `unobserved_variance` | double | `1e2` | Variance standing in for a component no source measures. A conditioning constant, not a tuning knob: warns above 1e4 |
 | `gravity` | double | `9.81` | Gravitational acceleration, m/s² |
-| `platform_topic` | string | `platform/info` | Platform status for the pre-flight correction. Empty assumes always offboard |
+| `platform_topic` | string | `""` | Platform status (`as2_msgs/msg/PlatformInfo`, for example `platform/info`) for the pre-flight correction. Empty assumes always offboard |
 | `use_arm` | bool | `false` | Gate on `armed` instead of `offboard` |
 | `preflight_correction.variance` | double | `1e-5` | Variance of every component of the pre-flight correction. Lower pulls harder |
 | `preflight_correction.position.{x,y,z}` | double | `0.0` | Where the pre-flight correction holds the drone, in `map`, metres |
@@ -269,7 +273,7 @@ Allan variance analysis if you have them.
 | --- | --- | --- | --- |
 | `initial_covariance.position` | double | `0.0` | `x, y, z` |
 | `initial_covariance.velocity` | double | `0.0` | `vx, vy, vz` |
-| `initial_covariance.orientation` | double | `0.0` | `roll, pitch, yaw` |
+| `initial_covariance.orientation` | double | `0.0` | Rotation about each `map` axis, rad², also after a reset to a first `map`-frame pose (a quarter of it on `qx, qy, qz` at the identity) |
 | `initial_covariance.bias_acc` | double | `1e-8` | Accelerometer bias |
 | `initial_covariance.bias_gyro` | double | `1e-8` | Gyroscope bias |
 
@@ -282,6 +286,7 @@ the drone genuinely starts at the origin of its own `map` frame.
 | --- | --- | --- | --- |
 | `earth_map_transform.static_tf` | bool | `true` | Publish `earth -> map` on `/tf_static` rather than republishing it on `/tf` at `timer_hz` |
 | `earth_map_transform.set_earth_map` | bool | `false` | Pin `earth -> map` from parameters |
+| `earth_map_transform.fix_map_attitude` | bool | `true` | When a topic's first pose, in the earth frame, sets `earth -> map`, take only its position and yaw: the filter's gravity is along the map's z. `false` takes its roll and pitch too |
 | `earth_map_transform.position.{x,y,z}` | double | `0.0` | Position of `map` in `earth`, metres |
 | `earth_map_transform.orientation.{roll,pitch,yaw}` | double | `0.0` | Orientation of `map` in `earth`, radians |
 
@@ -297,10 +302,10 @@ Each name in `update_topics` refers to a sibling block:
 | --- | --- | --- | --- |
 | `topic` | string | yes | Topic to subscribe to |
 | `type` | string | yes | One of `geometry_msgs/msg/PoseStamped`, `geometry_msgs/msg/PoseWithCovarianceStamped`, `nav_msgs/msg/Odometry`, `mocap4r2_msgs/msg/RigidBodies`, `geometry_msgs/msg/TwistWithCovarianceStamped` |
-| `set_earth_map` | bool | yes | Bootstrap `earth -> map` from this topic's first message |
+| `set_earth_map` | bool | yes | Bootstrap `earth -> map` from this topic's first message, see `earth_map_transform.fix_map_attitude` |
 | `use_message_covariance` | bool | yes | Use the message's covariance (scaled by the multipliers) instead of fixed values |
 | `position_covariance` | double[3] | when `use_message_covariance` is false | Fixed variances for `x, y, z` |
-| `orientation_covariance` | double[3] | when `use_message_covariance` is false | Fixed variances for `roll, pitch, yaw` |
+| `orientation_covariance` | double[3] | when `use_message_covariance` is false | Fixed variances for the rotation about `map` x, y, z |
 | `position_multiplier` | double[3] | optional | Scale on the message's position covariance. Default `[1, 1, 1]` |
 | `orientation_multiplier` | double[3] | optional | Scale on the message's orientation covariance. Default `[1, 1, 1]` |
 | `rigid_body_name` | string | for `RigidBodies` | Rigid body to track. Quote it |
@@ -375,8 +380,8 @@ simple_ekf:
     rigid_body_name: "drone0"
     set_earth_map: true
     use_message_covariance: false
-    position_covariance: [1e-4, 1e-4, 1e-4]
-    orientation_covariance: [1e-5, 1e-5, 1e-5]
+    position_covariance: [1e-7, 1e-7, 1e-7]
+    orientation_covariance: [1e-6, 1e-6, 1e-6]
     update_rate_hz: 50.0
     is_odometry: false
 ```
@@ -450,7 +455,7 @@ simple_ekf:
 | Position drifts steadily with a velocity source | Velocity corrects velocity, and position is its integral: any error accrued while the source was unavailable is permanent. Check that the source covers the whole flight, take-off included |
 | A gated source is never fused again | Its state has drifted past the gate. Lower `innovation_gate_timeout`, or widen the gate |
 | Filter follows a noisy source too closely | Raise that source's covariance |
-| Position drifts while stationary | Check IMU noise parameters, and confirm the pre-flight correction is running (`platform_topic` reachable) |
+| Position drifts while stationary | Check IMU noise parameters, and confirm the pre-flight correction is running (`platform_topic` set and reachable) |
 | A delayed source seems to have no effect | Compare its latency against `max_update_latency_ms` |
 
 Enable `internal_ekf_debug_topics` and plot it against `self_localization/pose` to

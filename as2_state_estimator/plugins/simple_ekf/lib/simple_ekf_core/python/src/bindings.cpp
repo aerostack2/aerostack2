@@ -228,6 +228,7 @@ NB_MODULE(_simple_ekf_core, m) {
   .def_rw("max_imu_dt_ms", &Config::max_imu_dt_ms)
   .def_rw("unobserved_variance", &Config::unobserved_variance)
   .def_rw("map_odom_alpha", &Config::map_odom_alpha)
+  .def_rw("fix_map_attitude", &Config::fix_map_attitude)
   .def_rw("preflight_pose", &Config::preflight_pose)
   .def_rw("preflight_variance", &Config::preflight_variance)
   .def_rw("verbose", &Config::verbose)
@@ -326,15 +327,17 @@ NB_MODULE(_simple_ekf_core, m) {
       return toNumpy(std::vector<double>(data.begin(), data.end()), {data.size()});
     },
     nb::rv_policy::automatic,
-    "The EKF state: x, y, z, vx, vy, vz, roll, pitch, yaw, then the accelerometer and "
+    "The EKF state: x, y, z, vx, vy, vz, qw, qx, qy, qz, then the accelerometer and "
     "gyroscope biases (STATE_NAMES).")
   .def_prop_ro(
     "state_covariance",
     [](const Filter & filter) {
       const auto & data = filter.stateCovariance().data;
-      return toNumpy(std::vector<double>(data.begin(), data.end()), {15, 15});
+      return toNumpy(
+        std::vector<double>(data.begin(), data.end()),
+        {static_cast<size_t>(ekf::Covariance::rows), static_cast<size_t>(ekf::Covariance::cols)});
     },
-    nb::rv_policy::automatic, "The 15x15 state covariance.")
+    nb::rv_policy::automatic, "The state covariance, a row and a column per state entry.")
   .def("is_earth_to_map_set", &Filter::isEarthToMapSet)
   .def("mark_earth_to_map_set", &Filter::markEarthToMapSet)
   .def("set_earth_to_map", &Filter::setEarthToMap, "earth_to_map"_a)
@@ -342,6 +345,10 @@ NB_MODULE(_simple_ekf_core, m) {
     "set_earth_to_map_from_first_pose", &Filter::setEarthToMapFromFirstPose, "pose"_a,
     "frame"_a)
   .def("set_offboard", &Filter::setOffboard, "offboard"_a)
+  .def(
+    "set_imu_noise", &Filter::setImuNoise, "accelerometer_noise_density"_a,
+    "gyroscope_noise_density"_a, "accelerometer_random_walk"_a, "gyroscope_random_walk"_a,
+    "The IMU noise the prediction assumes from now on, in place of the configuration's.")
   .def(
     "should_throttle_update", &Filter::shouldThrottleUpdate, "source"_a, "stamp"_a,
     "Whether a measurement comes too soon to respect the source's update_rate_hz.")

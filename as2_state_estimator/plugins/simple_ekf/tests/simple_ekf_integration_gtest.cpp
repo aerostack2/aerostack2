@@ -111,6 +111,15 @@ static std::shared_ptr<as2_state_estimator::StateEstimator> getSimpleEkfNode(
   return node;
 }
 
+// The shipped config leaves platform_topic empty (always offboard). Tests that publish
+// PlatformInfo to drive the pre-flight correction subscribe to it with these overrides; it
+// goes first, so a test's own platform_topic still wins.
+static std::vector<std::string> withPlatformInfo(std::vector<std::string> overrides = {})
+{
+  overrides.insert(overrides.begin(), "simple_ekf.platform_topic:=platform/info");
+  return overrides;
+}
+
 // Spin the executor for a fixed number of iterations. spin_some(duration) returns almost
 // immediately when there is no ready work, so an explicit sleep is needed to guarantee each
 // iteration actually consumes real wall-clock time (needed e.g. to let StateEstimator's 1s
@@ -249,7 +258,7 @@ static std::vector<std::string> mocapUpdateTopicOverrides()
 }
 
 // Mocap poses are treated as being in the earth frame, so the first accepted rigid body
-// pose becomes the earth→map transform verbatim.
+// pose sets the earth→map transform.
 TEST(SimpleEkfIntegrationTest, Mocap_ValidPose_SetsEarthToMapToPose)
 {
   const std::string ns = "test_mocap_valid";
@@ -499,9 +508,9 @@ TEST(SimpleEkfIntegrationTest, PoseWithCovariance_SetsEarthToMapAsInverseOfPose)
   EXPECT_NEAR(earth_to_map.transform.translation.z, -6.0, 1e-6);
 }
 
-// A first pose already expressed in the earth frame is taken verbatim as earth→map,
+// A first pose already expressed in the earth frame gives earth→map its position and yaw,
 // unlike a map-frame pose which is inverted (setEarthToMapFromFirstPose's other branch).
-TEST(SimpleEkfIntegrationTest, PoseStamped_EarthFrame_SetsEarthToMapVerbatim)
+TEST(SimpleEkfIntegrationTest, PoseStamped_EarthFrame_SetsEarthToMapFromIt)
 {
   const std::string ns = "test_pose_earth";
   auto node = getSimpleEkfNode(ns);
@@ -549,6 +558,60 @@ TEST(SimpleEkfIntegrationTest, PoseStamped_EarthFrame_SetsEarthToMapVerbatim)
   EXPECT_NEAR(earth_to_map.transform.translation.z, 9.0, 1e-6);
 }
 
+// The earth→map a node takes from a first pose in the earth frame, rolled 0.1 rad.
+static geometry_msgs::msg::TransformStamped earthToMapFromRolledFirstPose(
+  const std::string & ns, const std::vector<std::string> & extra_param_overrides = {})
+{
+  auto node = getSimpleEkfNode(ns, extra_param_overrides);
+  auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
+  auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
+    "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
+
+  auto tf_node = rclcpp::Node::make_shared(ns + "_tf_listener");
+  auto tf_buffer = std::make_shared<tf2_ros::Buffer>(tf_node->get_clock());
+  auto tf_listener = std::make_shared<tf2_ros::TransformListener>(*tf_buffer, tf_node, false);
+
+  rclcpp::executors::MultiThreadedExecutor exec;
+  exec.add_node(node);
+  exec.add_node(pub_node);
+  exec.add_node(tf_node);
+  spinSome(exec, 30);
+
+  const std::string map_frame = ns + "/map";
+
+  geometry_msgs::msg::PoseStamped pose;
+  pose.header.frame_id = "earth";
+  pose.pose.orientation.x = std::sin(0.05);
+  pose.pose.orientation.w = std::cos(0.05);
+
+  bool tf_available = false;
+  auto deadline = pub_node->now() + rclcpp::Duration(2, 0);
+  while (!tf_available && pub_node->now() < deadline) {
+    pose.header.stamp = pub_node->now();
+    pose_pub->publish(pose);
+    spinSome(exec, 5);
+    tf_available = tf_buffer->canTransform("earth", map_frame, tf2::TimePointZero);
+  }
+
+  EXPECT_TRUE(tf_available) << "earth→map TF should be available after the first pose message";
+  return tf_buffer->lookupTransform("earth", map_frame, tf2::TimePointZero);
+}
+
+TEST(SimpleEkfIntegrationTest, PoseStamped_EarthFrame_FixMapAttitudeIsOnByDefault)
+{
+  const auto earth_to_map = earthToMapFromRolledFirstPose("test_fix_map_attitude_default");
+  EXPECT_NEAR(earth_to_map.transform.rotation.x, 0.0, 1e-6);
+  EXPECT_NEAR(earth_to_map.transform.rotation.w, 1.0, 1e-6);
+}
+
+TEST(SimpleEkfIntegrationTest, PoseStamped_EarthFrame_FixMapAttitudeOffKeepsTheRoll)
+{
+  const auto earth_to_map = earthToMapFromRolledFirstPose(
+    "test_fix_map_attitude_off", {"simple_ekf.earth_map_transform.fix_map_attitude:=false"});
+  EXPECT_NEAR(earth_to_map.transform.rotation.x, std::sin(0.05), 1e-6);
+  EXPECT_NEAR(earth_to_map.transform.rotation.w, std::cos(0.05), 1e-6);
+}
+
 // setEarthToMapFromFirstPose only accepts the earth and map frames; anything else is refused.
 TEST(SimpleEkfIntegrationTest, PoseStamped_UnknownFrame_EarthToMapNeverSet)
 {
@@ -589,7 +652,7 @@ TEST(SimpleEkfIntegrationTest, PoseStamped_UnknownFrame_EarthToMapNeverSet)
 
 TEST(SimpleEkfIntegrationTest, PlatformInfoOffboardFalse_NodeDoesNotCrash)
 {
-  auto node = getSimpleEkfNode("test_offboard");
+  auto node = getSimpleEkfNode("test_offboard", withPlatformInfo());
   auto pub_node = rclcpp::Node::make_shared("test_offboard_pub");
 
   auto info_pub = pub_node->create_publisher<as2_msgs::msg::PlatformInfo>(
@@ -653,7 +716,7 @@ static bool establishEarthToMap(
 TEST(SimpleEkfIntegrationTest, OffboardLatch_ZeroPoseCorrectionStopsForeverAfterFirstOffboard)
 {
   const std::string ns = "test_offboard_latch";
-  auto node = getSimpleEkfNode(ns);
+  auto node = getSimpleEkfNode(ns, withPlatformInfo());
   auto pub_node = rclcpp::Node::make_shared("test_offboard_latch_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -716,7 +779,7 @@ TEST(SimpleEkfIntegrationTest, OffboardLatch_ZeroPoseCorrectionStopsForeverAfter
 TEST(SimpleEkfIntegrationTest, UseArm_ArmedStopsZeroPoseCorrection)
 {
   const std::string ns = "test_use_arm";
-  auto node = getSimpleEkfNode(ns, {"simple_ekf.use_arm:=true"});
+  auto node = getSimpleEkfNode(ns, withPlatformInfo({"simple_ekf.use_arm:=true"}));
   auto pub_node = rclcpp::Node::make_shared("test_use_arm_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -780,7 +843,7 @@ static int countAcceptedPoseUpdates(
   const std::vector<std::string> & overrides,
   int n_poses)
 {
-  auto node = getSimpleEkfNode(ns, overrides);
+  auto node = getSimpleEkfNode(ns, withPlatformInfo(overrides));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -898,7 +961,7 @@ static SmoothingSamples probeOutputSmoothing(
 {
   SmoothingSamples out;
 
-  auto node = getSimpleEkfNode(ns, smoothingOverrides(alpha));
+  auto node = getSimpleEkfNode(ns, withPlatformInfo(smoothingOverrides(alpha)));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -1214,7 +1277,7 @@ static int countAcceptedStationaryPoseUpdates(
   const std::vector<std::string> & overrides,
   int n_poses)
 {
-  auto node = getSimpleEkfNode(ns, overrides);
+  auto node = getSimpleEkfNode(ns, withPlatformInfo(overrides));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -1330,7 +1393,7 @@ static MapToOdomProbe probeMapToOdom(
     overrides.push_back(o);
   }
 
-  auto node = getSimpleEkfNode(ns, overrides);
+  auto node = getSimpleEkfNode(ns, withPlatformInfo(overrides));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -1434,7 +1497,7 @@ TEST(SimpleEkfIntegrationTest, ZeroCovarianceTwistIsFusedWhenTheConfigurationSup
     overrides.push_back(o);
   }
 
-  auto node = getSimpleEkfNode(ns, overrides);
+  auto node = getSimpleEkfNode(ns, withPlatformInfo(overrides));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -1550,7 +1613,7 @@ TEST(SimpleEkfIntegrationTest, PublishedAngularVelocityIsTheLatestImuSample)
 {
   const std::string ns = "test_twist_latest_imu";
   auto node = getSimpleEkfNode(
-    ns, {"simple_ekf.internal_ekf_debug_topics:=debug/internal_ekf_state"});
+    ns, withPlatformInfo({"simple_ekf.internal_ekf_debug_topics:=debug/internal_ekf_state"}));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
@@ -1721,7 +1784,7 @@ static double earthXAfterPoses(
     overrides.push_back(o);
   }
 
-  auto node = getSimpleEkfNode(ns, overrides);
+  auto node = getSimpleEkfNode(ns, withPlatformInfo(overrides));
   auto pub_node = rclcpp::Node::make_shared(ns + "_pub");
   auto pose_pub = pub_node->create_publisher<geometry_msgs::msg::PoseStamped>(
     "/" + ns + "/ground_truth/pose", rclcpp::SensorDataQoS());
