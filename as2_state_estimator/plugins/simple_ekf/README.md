@@ -380,8 +380,8 @@ simple_ekf:
     rigid_body_name: "drone0"
     set_earth_map: true
     use_message_covariance: false
-    position_covariance: [1e-4, 1e-4, 1e-4]
-    orientation_covariance: [1e-5, 1e-5, 1e-5]
+    position_covariance: [1e-7, 1e-7, 1e-7]
+    orientation_covariance: [1e-6, 1e-6, 1e-6]
     update_rate_hz: 50.0
     is_odometry: false
 ```
