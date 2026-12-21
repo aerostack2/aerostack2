@@ -39,7 +39,7 @@ jobs:
           [ "$versions" = "<version>$TAG" ] || { echo "::error::Tag $TAG does not match the package versions: $versions"; exit 1; }
 
       - name: Install pixi
-        uses: prefix-dev/setup-pixi@v0.11.3
+        uses: prefix-dev/setup-pixi@v0.11.4
         with:
           pixi-version: v0.83.0
           run-install: false
